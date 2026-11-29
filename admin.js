@@ -547,58 +547,23 @@ window.deleteCalEvent = async function(id) {
 async function loadTeachers() {
     const teachersGrid = document.getElementById('teachers-grid');
     teachersGrid.innerHTML = '<div class="loading">Загрузка...</div>';
-
-    try {
-        const { data, error } = await supabaseClient.functions.invoke('create-teacher', {
-            body: { action: 'list_teachers' }
-        });
-
-        if (error) {
-            let message = error.message || 'Ошибка запроса';
-            if (error.context && typeof error.context.json === 'function') {
-                try {
-                    const body = await error.context.json();
-                    if (body?.error) message = body.error;
-                } catch (_) {}
-            }
-            throw new Error(message);
-        }
-
-        if (data && data.error) throw new Error(data.error);
-
-        teachers = Array.isArray(data) ? data : [];
-        teachersGrid.innerHTML = '';
-
-        if (teachers.length === 0) {
-            teachersGrid.innerHTML = '<p style="opacity:0.5;">Учителей пока нет.</p>';
-            return;
-        }
-
-        teachers.forEach(t => {
-            const card = document.createElement('div');
-            card.className = 'card';
-
-            let subs = (t.subject || '').split(',').map(x => x.trim()).filter(x => x);
-            let colors = subs.map(sub => subjectColors[sub] || '#313452');
-            if (colors.length === 0) colors = ['#313452'];
-
-            if (colors.length === 1) {
-                card.style.background = colors[0];
-            } else {
-                card.style.background = `linear-gradient(135deg, ${colors.join(', ')})`;
-            }
-
-            card.innerHTML = `<h3>${t.surname || ''} ${t.name || t.full_name}</h3><p>Ставка: ${t.rate || '?'}%</p>`;
-            card.onclick = () => openTeacherModal(t);
-            teachersGrid.appendChild(card);
-        });
-    } catch (err) {
-        console.error('Ошибка загрузки учителей:', err);
-        teachersGrid.innerHTML =
-            '<div class="loading" style="color:red;">Не удалось загрузить учителей: ' +
-            String(err.message || err) +
-            '</div>';
-    }
+    const { data, error } = await supabaseClient.from('profiles').select('*').eq('role', 'teacher');
+    if (error) { console.error('Ошибка загрузки учителей из profiles:', error); teachersGrid.innerHTML = '<div class="loading" style="color: red;">Не удалось загрузить учителей. Подробности — в консоли.</div>'; return; }
+    teachers = data || [];
+    
+    teachersGrid.innerHTML = '';
+    if (teachers.length === 0) { teachersGrid.innerHTML = '<p style="opacity:0.5;">Учителей пока нет.</p>'; return; }
+    teachers.forEach(t => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        let subs = (t.subject || '').split(',').map(x => x.trim()).filter(x => x);
+        let colors = subs.map(sub => subjectColors[sub] || '#313452');
+        if (colors.length === 0) colors = ['#313452'];
+        if (colors.length === 1) { card.style.background = colors[0]; } else { card.style.background = `linear-gradient(135deg, ${colors.join(', ')})`; }
+        card.innerHTML = `<h3>${t.surname || ''} ${t.name || t.full_name}</h3><p>Ставка: ${t.rate || '?'}%</p>`;
+        card.onclick = () => openTeacherModal(t);
+        teachersGrid.appendChild(card);
+    });
 }
 
 window.openTeacherModal = function(t = null) {
@@ -648,23 +613,12 @@ document.getElementById('teacherForm').onsubmit = async (e) => {
     const subjects = getSelectedSubjects();
     const btn = document.getElementById('teacherSaveBtn');
 
-    if (!surname || !name || (!id && !email)) {
+    if (!surname || !name || !email) {
         alert('Заполните фамилию, имя и полный email учителя.');
         return;
     }
-
     if (!id && !password) {
         alert('Для нового учителя необходимо задать пароль.');
-        return;
-    }
-
-    if (!id && !email.includes('@')) {
-        alert('Для учителя необходимо указать полный email.');
-        return;
-    }
-
-    if (password && password.length < 6) {
-        alert('Пароль должен содержать не менее 6 символов.');
         return;
     }
 
@@ -673,21 +627,6 @@ document.getElementById('teacherForm').onsubmit = async (e) => {
 
     try {
         if (id) {
-            const { data, error } = await supabaseClient.functions.invoke('create-teacher', {
-                body: {
-                    action: 'update_teacher',
-                    id,
-                    surname,
-                    name,
-                    rate,
-                    phone,
-                    subjects
-                }
-            });
-
-            if (error) throw error;
-            if (data?.error) throw new Error(data.error);
-
             if (password) {
                 const { data: passwordData, error: passwordError } =
                     await supabaseClient.functions.invoke('create-teacher', {
@@ -695,12 +634,25 @@ document.getElementById('teacherForm').onsubmit = async (e) => {
                     });
 
                 if (passwordError) throw passwordError;
-                if (passwordData?.error) throw new Error(passwordData.error);
+                if (passwordData && passwordData.error) {
+                    throw new Error(passwordData.error);
+                }
             }
 
-            alert(password
-                ? 'Данные учителя и пароль успешно изменены.'
-                : 'Данные учителя сохранены.');
+            const { error } = await supabaseClient
+                .from('profiles')
+                .update({
+                    surname,
+                    name,
+                    full_name: `${surname} ${name}`,
+                    rate: rate ? parseInt(rate, 10) : null,
+                    phone,
+                    subject: subjects
+                })
+                .eq('id', id);
+
+            if (error) throw error;
+            alert('Данные учителя сохранены.');
         } else {
             const { data, error } = await supabaseClient.functions.invoke('create-teacher', {
                 body: {
@@ -717,8 +669,7 @@ document.getElementById('teacherForm').onsubmit = async (e) => {
             });
 
             if (error) throw error;
-            if (data?.error) throw new Error(data.error);
-
+            if (data && data.error) throw new Error(data.error);
             alert('Учитель создан!');
         }
 
@@ -726,7 +677,6 @@ document.getElementById('teacherForm').onsubmit = async (e) => {
         await loadTeachers();
     } catch (err) {
         console.error('Ошибка сохранения учителя:', err);
-
         let message = err?.message || String(err);
         if (err?.context && typeof err.context.json === 'function') {
             try {
@@ -734,7 +684,6 @@ document.getElementById('teacherForm').onsubmit = async (e) => {
                 if (body?.error) message = body.error;
             } catch (_) {}
         }
-
         alert('Не удалось сохранить учителя: ' + message);
     } finally {
         btn.disabled = false;
