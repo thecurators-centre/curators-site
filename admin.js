@@ -548,7 +548,7 @@ async function loadTeachers() {
     const teachersGrid = document.getElementById('teachers-grid');
     teachersGrid.innerHTML = '<div class="loading">Загрузка...</div>';
     const { data, error } = await supabaseClient.from('profiles').select('*').eq('role', 'teacher');
-    if (error) { console.error('Ошибка загрузки учителей из profiles:', error); teachersGrid.innerHTML = '<div class="loading" style="color: red;">Не удалось загрузить учителей. Подробности — в консоли.</div>'; return; }
+    if (error) { teachersGrid.innerHTML = '<div class="loading" style="color: red;">Ошибка базы</div>'; return; }
     teachers = data || [];
     
     teachersGrid.innerHTML = '';
@@ -567,127 +567,64 @@ async function loadTeachers() {
 }
 
 window.openTeacherModal = function(t = null) {
-    const teacherForm = document.getElementById('teacherForm');
-    const saveBtn = document.getElementById('teacherSaveBtn');
-
-    if (!teacherForm || !saveBtn) {
-        console.error('Форма учителя или кнопка сохранения не найдена. Проверьте admin.html.');
-        return;
+    document.getElementById("teacherForm").reset();
+    if (t) {
+        document.getElementById("teacher_id").value = t.id;
+        document.getElementById("teacher_surname").value = t.surname || "";
+        document.getElementById("teacher_name").value = t.name || "";
+        document.getElementById("teacher_email").value = t.login || "";
+        document.getElementById("teacher_rate").value = t.rate || "";
+        document.getElementById("teacher_phone").value = t.phone || "";
+        document.getElementById("teacherSaveBtn").innerText = "Сохранить изменения";
+        document.getElementById("teacher_email").disabled = true;
+    } else {
+        document.getElementById("teacher_id").value = "";
+        document.getElementById("teacherSaveBtn").innerText = "Создать аккаунт";
+        document.getElementById("teacher_email").disabled = false;
     }
-
-    teacherForm.reset();
-
-    const isEdit = Boolean(t && t.id);
-    document.getElementById('teacher_id').value = isEdit ? t.id : '';
-    document.getElementById('teacher_surname').value = isEdit ? (t.surname || '') : '';
-    document.getElementById('teacher_name').value = isEdit ? (t.name || '') : '';
-    document.getElementById('teacher_email').value = isEdit ? (t.login || '') : '';
-    document.getElementById('teacher_rate').value = isEdit ? (t.rate ?? '') : '';
-    document.getElementById('teacher_phone').value = isEdit ? (t.phone || '') : '';
-    document.getElementById('teacher_password').value = '';
-
-    // Восстанавливаем предметы из profiles.subject; при создании очищаем выбор.
-    setSelectedSubjects(isEdit ? (t.subject || '') : '');
-
-    document.getElementById('teacher_email').disabled = isEdit;
-    saveBtn.textContent = isEdit ? 'Сохранить изменения' : 'Создать аккаунт';
-    saveBtn.disabled = false;
-
-    document.getElementById('teacherModal').classList.add('active');
+    document.getElementById("teacherModal").classList.add("active");
 };
 
-document.getElementById('closeTeacherModal').onclick = () => {
-    document.getElementById('teacherModal').classList.remove('active');
-};
+document.getElementById('closeTeacherModal').onclick = () => document.getElementById('teacherModal').classList.remove('active');
 
 document.getElementById('teacherForm').onsubmit = async (e) => {
     e.preventDefault();
-
     const id = document.getElementById('teacher_id').value;
     const surname = document.getElementById('teacher_surname').value.trim();
     const name = document.getElementById('teacher_name').value.trim();
-    const email = document.getElementById('teacher_email').value.trim().toLowerCase();
-    const password = document.getElementById('teacher_password').value;
+    const email = document.getElementById('teacher_email').value.trim();
+    const password = document.getElementById('teacher_password').value.trim();
     const rate = document.getElementById('teacher_rate').value;
-    const phone = document.getElementById('teacher_phone').value.trim();
-    const subjects = getSelectedSubjects();
+    const phone = document.getElementById('teacher_phone').value;
+    const select = document.getElementById('teacher_subjects');
+    
     const btn = document.getElementById('teacherSaveBtn');
 
-    if (!surname || !name || !email) {
-        alert('Заполните фамилию, имя и полный email учителя.');
-        return;
-    }
-    if (!id && !password) {
-        alert('Для нового учителя необходимо задать пароль.');
-        return;
-    }
-
-    btn.disabled = true;
-    btn.textContent = id ? 'Сохранение...' : 'Создание...';
-
-    try {
-        if (id) {
-            if (password) {
-                const { data: passwordData, error: passwordError } =
-                    await supabaseClient.functions.invoke('create-teacher', {
-                        body: { action: 'update_password', id, password }
-                    });
-
-                if (passwordError) throw passwordError;
-                if (passwordData && passwordData.error) {
-                    throw new Error(passwordData.error);
-                }
-            }
-
-            const { error } = await supabaseClient
-                .from('profiles')
-                .update({
-                    surname,
-                    name,
-                    full_name: `${surname} ${name}`,
-                    rate: rate ? parseInt(rate, 10) : null,
-                    phone,
-                    subject: subjects
-                })
-                .eq('id', id);
-
-            if (error) throw error;
-            alert('Данные учителя сохранены.');
-        } else {
+    if (id) {
+        btn.innerText = 'Сохранение...'; btn.disabled = true;
+        if (password) {
+            await supabaseClient.functions.invoke('create-teacher', { body: { action: 'update_password', id: id, password: password } });
+        }
+        const { error } = await supabaseClient.from('profiles').update({
+            surname: surname, name: name, full_name: `${surname} ${name}`,
+            rate: rate ? parseInt(rate) : null, phone: phone, subject: subjects
+        }).eq('id', id);
+        if (error) alert('Ошибка: ' + error.message);
+        else { document.getElementById('teacherModal').classList.remove('active'); loadTeachers(); }
+        btn.innerText = 'Сохранить изменения'; btn.disabled = false;
+    } else {
+        btn.innerText = 'Создание...'; btn.disabled = true;
+        try {
             const { data, error } = await supabaseClient.functions.invoke('create-teacher', {
-                body: {
-                    login: email,
-                    password,
-                    role: 'teacher',
-                    full_name: `${surname} ${name}`,
-                    surname,
-                    name,
-                    rate,
-                    phone,
-                    subjects
-                }
+                body: { login: email, password, role: 'teacher', full_name: `${surname} ${name}`, surname, name, rate, phone, subjects }
             });
-
             if (error) throw error;
             if (data && data.error) throw new Error(data.error);
             alert('Учитель создан!');
-        }
-
-        document.getElementById('teacherModal').classList.remove('active');
-        await loadTeachers();
-    } catch (err) {
-        console.error('Ошибка сохранения учителя:', err);
-        let message = err?.message || String(err);
-        if (err?.context && typeof err.context.json === 'function') {
-            try {
-                const body = await err.context.json();
-                if (body?.error) message = body.error;
-            } catch (_) {}
-        }
-        alert('Не удалось сохранить учителя: ' + message);
-    } finally {
-        btn.disabled = false;
-        btn.textContent = id ? 'Сохранить изменения' : 'Создать аккаунт';
+            document.getElementById('teacherModal').classList.remove('active');
+            loadTeachers();
+        } catch (err) { alert('ОШИБКА: ' + err.message); }
+        finally { btn.innerText = 'Создать аккаунт'; btn.disabled = false; }
     }
 };
 

@@ -95,18 +95,17 @@
             const btn = document.getElementById('submit-btn');
             const errorMsg = document.getElementById('error-msg');
             const inputVal = document.getElementById('login-input').value.trim();
-            // Пароль передаём без trim: пробелы могут быть частью заданного пароля.
-            const password = document.getElementById('password').value;
+            const password = document.getElementById('password').value.trim();
 
             btn.innerText = 'Проверка...';
             btn.disabled = true;
             errorMsg.style.display = 'none';
 
             // Хитрость: если введен не email (нет символа @), подставляем домен ученика
-            // Учитель вводит полный email. Ученик — только логин до @.
-            const email = inputVal.includes('@')
-                ? inputVal.toLowerCase()
-                : `${inputVal}@student.curators.local`;
+            let email = inputVal;
+            if (!inputVal.includes('@')) {
+                email = `${inputVal}@student.curators.local`;
+            }
 
             // 1. Вход через Supabase Auth
             const { data: authData, error: authError } = await supabaseClient.auth.signInWithPassword({
@@ -115,8 +114,7 @@
             });
 
             if (authError) {
-                console.error('Ошибка Supabase Auth:', authError);
-                errorMsg.innerText = 'Не удалось войти: ' + (authError.message || 'проверьте email и пароль');
+                errorMsg.innerText = 'Неверный логин или пароль';
                 errorMsg.style.display = 'block';
                 btn.innerText = 'Войти';
                 btn.disabled = false;
@@ -132,10 +130,7 @@
                 .single();
 
             if (profileError || !profile) {
-                console.error('Пользователь вошёл в Auth, но профиль не прочитан:', profileError);
-                await supabaseClient.auth.signOut();
-                errorMsg.innerText = 'Вход выполнен, но профиль недоступен. ' +
-                    (profileError?.message || 'Проверьте права чтения profiles.');
+                errorMsg.innerText = 'Ошибка загрузки профиля.';
                 errorMsg.style.display = 'block';
                 btn.innerText = 'Войти';
                 btn.disabled = false;
