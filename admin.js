@@ -567,25 +567,22 @@ async function loadTeachers() {
 }
 
 window.openTeacherModal = function(t = null) {
-    document.getElementById('teacherForm').reset();
+    document.getElementById("teacherForm").reset();
     if (t) {
-        document.getElementById('teacher_id').value = t.id;
-        document.getElementById('teacher_surname').value = t.surname || '';
-        document.getElementById('teacher_name').value = t.name || '';
-        document.getElementById('teacher_email').value = t.login || '';
-        document.getElementById('teacher_rate').value = t.rate || '';
-        document.getElementById('teacher_phone').value = t.phone || '';
-        const subs = (t.subject || '').split(',').map(x=>x.trim());
-        const select = document.getElementById('teacher_subjects');
-        
-        document.getElementById('teacherSaveBtn').innerText = 'Сохранить изменения';
-        document.getElementById('teacher_email').disabled = true;
+        document.getElementById("teacher_id").value = t.id;
+        document.getElementById("teacher_surname").value = t.surname || "";
+        document.getElementById("teacher_name").value = t.name || "";
+        document.getElementById("teacher_email").value = t.login || "";
+        document.getElementById("teacher_rate").value = t.rate || "";
+        document.getElementById("teacher_phone").value = t.phone || "";
+        document.getElementById("teacherSaveBtn").innerText = "Сохранить изменения";
+        document.getElementById("teacher_email").disabled = true;
     } else {
-        document.getElementById('teacher_id').value = '';
-        document.getElementById('teacherSaveBtn').innerText = 'Создать аккаунт';
-        document.getElementById('teacher_email').disabled = false;
+        document.getElementById("teacher_id").value = "";
+        document.getElementById("teacherSaveBtn").innerText = "Создать аккаунт";
+        document.getElementById("teacher_email").disabled = false;
     }
-    document.getElementById('teacherModal').classList.add('active');
+    document.getElementById("teacherModal").classList.add("active");
 };
 
 document.getElementById('closeTeacherModal').onclick = () => document.getElementById('teacherModal').classList.remove('active');
